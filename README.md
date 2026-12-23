@@ -7,7 +7,7 @@
 Seam is a lightweight Obsidian plugin for capturing, finding, and organizing notes. Inspired by [Zettelkasten](https://zettelkasten.de/introduction/), Apple Notes, and Bear, it brings a simple `Fleeting`, `Permanent`, and `Archive` workflow to your vault—so you can spend less time managing files and more time writing.
 
 > [!NOTE]
-> **100% private.** Seam does not collect or send us your personal information, note contents, or usage data. Your writing statistics stay on your devices and can be synced through your chosen service.
+> Seam is **100% private**, and does not collect or send us your personal information, note contents, or usage data. Your writing statistics stay on your devices and can be synced through your chosen service.
 
 ![Seam showcase](docs/images/seam_showcase.gif)
 

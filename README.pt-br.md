@@ -9,7 +9,7 @@ O Seam é um plugin leve para Obsidian que facilita a criação, busca e a organ
 Suas ideias a passam por um fluxo simples entre `Fleeting`, `Permanent` e `Archive`. Assim, você passa menos tempo cuidando de arquivos e mais tempo escrevendo.
 
 > [!NOTE]
-> O Seam é 100% privado, ele não coleta nem nos envia dados pessoais, conteúdo das suas notas ou informações de uso. Suas estatísticas de escrita ficam nos seus dispositivos e podem ser sincronizadas pelo serviço de sua preferência.
+> O Seam é 100% privado, ele não coleta e nem envia dados pessoais, o conteúdo das suas notas ou informações de uso. Suas estatísticas de escrita ficam nos seus dispositivos e podem ser sincronizadas pelo serviço de sua preferência.
 
 ![Apresentação do Seam](docs/images/seam_showcase.gif)
 
