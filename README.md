@@ -26,11 +26,11 @@ Seam is a lightweight Obsidian plugin for capturing, finding, and organizing not
 
 The Universal Palette brings search and action together. Find notes by title, content, tag, or folder; preview matches; and create a note when you need one. Type `>` to run Seam commands, or open the Palette directly in command mode.
 
-Combine filters like `/Fleeting #project !#archived`, save your favorite searches, and pin notes, commands, or queries for quick access. You can also browse an Obsidian Base as a table or cards without leaving the Palette.
+Combine filters like `/Fleeting #project !#archived`, and wrap text in single or double quotes, such as `"spec driven - sdd"`, to search for it as one exact phrase. Save your favorite searches, and pin notes, commands, or queries for quick access. You can also browse an Obsidian Base as a table or cards without leaving the Palette.
 
-![Combined search](docs/images/combined_search.png)
+![Combined search](docs/images/showcase/combined_search.png)
 
-![Custom searches and Bases](docs/images/special_queries_bookshelf.png)
+![Custom searches and Bases](docs/images/showcase/special_query.png)
 
 ## Make space for writing
 
@@ -38,38 +38,37 @@ Combine filters like `/Fleeting #project !#archived`, save your favorite searche
 
 Create Fleeting notes from the Palette or use Quick Capture choices with your own folders and templates. When a note is ready to keep, add `#permanent`; when you're done with it, add `#archive`. Seam moves the note and can clean up tags and properties you no longer need.
 
-![Creating a note](docs/images/creating_new_note.png)
+![Creating a note](docs/images/showcase/new_note.png)
 
 ### Keep your days connected
 
 Open `@calendar` to browse Daily Notes and create missing ones from your template. Open or create weekly and yearly notes, pin important notes above the calendar, and move unfinished tasks between Daily Notes.
 
-![Calendar](docs/images/calendar.png)
+![Calendar](docs/images/showcase/calendar.png)
 
 ### See your progress
 
-Explore **Global Statistics** for your current note and word totals, writing activity, streaks, and monthly trends. Select a day to revisit its notes. For a closer look, open **Note statistics** for word count and task progress, or browse the note's outline in the Palette.
+Explore **Global Statistics** for your current note and word totals, writing activity, streaks, and monthly trends. Select a day to revisit its notes. For a closer look, open **Note statistics** for word count, browse the note's outline, or use **View tasks for this note** to see its tasks in order, jump to one, check its completion, and mark tasks as completed, canceled, moved, or scheduled from the keyboard.
 
 Writing history starts when Seam begins recording it; your existing notes are still included in vault totals. To share activity with Obsidian Sync, enable **Sync all other types** on each device.
 
-![Dashboard Stats](docs/images/dashboard_stats.png)
+![Dashboard Stats](docs/images/showcase/global_stats.png)
 
 ### Bring your sources along
 
 Turn documents and images into linked Source notes, then find them with `@sources`. Seam can create notes automatically for files in your chosen source folder, and you can read PDFs with continuous pages.
 
-![Source note with a PDF](docs/images/sources.png)
+![Source note with a PDF](docs/images/showcase/source_file.png)
 
 ### Add images and links
 
 Create galleries with **Image Layout**, add image captions, and show links as cards or compact previews. Fold headings and lists, dim completed tasks, or move them to the end of the list automatically.
 
-Find these tools in the Palette under **Editor & media**, and choose which to use in **Settings → Seam → Editor & media**. URL previews and automatic task sorting are off by default. Previews and remote images contact their source websites.
+Find these tools in the Palette under **Editor & media**, and choose which to use in **Settings → Seam → Editor & media**. Paste a URL to create a preview, or select one and use **Embed URL** from the editor menu or command palette. Press Cmd+Shift+V on macOS or Ctrl+Shift+V on Windows/Linux to paste the plain URL instead. Downloaded previews are saved in the plugin folder, so they still appear after a restart or offline. Automatic task sorting is off by default. Previews and remote images contact their source websites.
 
 See [image layout options](docs/image-layouts.md).
 
-<!-- Screenshot: Image Layout gallery with captions -->
-<!-- Screenshot: URL preview styles -->
+![Image Layout and URL preview](docs/images/showcase/img_layout_url_prev.png)
 
 ## Get started
 
@@ -82,7 +81,7 @@ Seam requires Obsidian **1.13.0** or later.
 
 Initialize Seam can also set up a Bookshelf Base and the `@bookshelf` and `@reading` searches. Review the proposed changes before applying them.
 
-<!-- Screenshot or GIF: Initialize Seam and Bookshelf -->
+![Bookshelf](docs/images/showcase/bookshelf.png)
 
 For manual installation, download `main.js`, `manifest.json`, and `styles.css` from [Releases](https://github.com/WillACosta/obsidian-seam/releases), place them in `<vault>/.obsidian/plugins/obsidian-seam/`, then reload Obsidian and enable Seam.
 

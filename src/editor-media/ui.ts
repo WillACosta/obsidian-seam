@@ -167,7 +167,17 @@ export function imageSource(app: App, path: string, sourcePath: string): string 
   const file = app.metadataCache.getFirstLinkpathDest(path, sourcePath)
   return file instanceof TFile ? app.vault.getResourcePath(file) : null
 }
-export function preview(app: App, el: HTMLElement, embed: Embed, sourcePath: string) {
+/**
+ * Remote images can be resolved through a disk cache so previews still show them offline.
+ * When the cache cannot provide one, the image loads directly from its URL as before.
+ */
+export function preview(
+  app: App,
+  el: HTMLElement,
+  embed: Embed,
+  sourcePath: string,
+  cachedImage?: (url: string) => Promise<string>,
+) {
   el.empty()
   const anchor = el.createEl('a', {
     href: embed.url,
@@ -180,7 +190,16 @@ export function preview(app: App, el: HTMLElement, embed: Embed, sourcePath: str
     const img = media.createEl('img', { cls: 'seam-media-preview-image', attr: { alt: '' } })
     img.referrerPolicy = 'no-referrer'
     img.addEventListener('error', () => media.remove(), { once: true })
-    img.src = src
+    const remote = validUrl(src)
+    if (remote && cachedImage)
+      void cachedImage(remote)
+        .then((cached) => {
+          img.src = cached
+        })
+        .catch(() => {
+          img.src = remote
+        })
+    else img.src = src
   }
   const text = anchor.createSpan({ cls: 'seam-media-embed-text' })
   const heading = text.createSpan({ cls: 'seam-media-heading' })

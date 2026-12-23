@@ -291,6 +291,8 @@ export const SPECIAL_SEARCH_LABELS: Record<SpecialSearch, string> = {
 export interface QueryToken {
   type: QueryTokenType
   value: string
+  /** Set for text typed inside single or double quotes. */
+  exact?: boolean
 }
 
 export interface ParsedQuery {
@@ -325,12 +327,23 @@ export interface PaletteItem {
   title: string
   description: string
   type:
-    'note' | 'command' | 'action' | 'create' | 'tag' | 'special' | 'base' | 'directory' | 'heading'
+    | 'note'
+    | 'command'
+    | 'action'
+    | 'create'
+    | 'tag'
+    | 'special'
+    | 'base'
+    | 'directory'
+    | 'heading'
+    | 'task'
   shortcutCommandId?: string
   pinnedCommand?: boolean
   groupLabel?: string
   headingLevel?: number
   headingLine?: number
+  taskStatus?: string
+  taskLine?: number
   icon?: string
   file?: TFile
   tags?: string[]

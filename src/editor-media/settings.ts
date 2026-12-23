@@ -1,6 +1,10 @@
 export type EditorMediaView = 'embed-url' | 'add-caption' | 'image-layout'
 export type EditorMediaSettings = {
   previews: boolean
+  previewPaste: boolean
+  previewMenu: boolean
+  previewSuggest: boolean
+  previewSelection: boolean
   captions: boolean
   folding: boolean
   autoSort: boolean
@@ -8,7 +12,11 @@ export type EditorMediaSettings = {
   layouts: boolean
 }
 export const DEFAULT_EDITOR_MEDIA: EditorMediaSettings = {
-  previews: false,
+  previews: true,
+  previewPaste: true,
+  previewMenu: true,
+  previewSuggest: true,
+  previewSelection: true,
   captions: true,
   folding: true,
   autoSort: false,

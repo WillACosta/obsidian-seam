@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { MockTFile, MockTFolder } from './mocks/obsidian'
 import { moment } from 'obsidian'
 import { DEFAULT_SETTINGS } from '../src/types'
+import { t } from '../src/i18n'
 
 // Keep the real Palette routing and async suggestion logic; stub only its UI host.
 class ModalHost {
@@ -358,40 +359,13 @@ describe('Palette atomic special-query Backspace', () => {
 })
 
 describe('Note report Back shortcut', () => {
-  it('keeps Enter and Space usable on the native completion disclosure', () => {
+  it('keeps Mod+Enter inert in note statistics now that completion lives in the tasks view', () => {
     const palette = new UniversalPalette({}, DEFAULT_SETTINGS, {}, [])
-    let clicks = 0
-    const summary = {
-      click: () => {
-        clicks++
-      },
-    }
     palette.mode = 'statistics'
-    palette.statisticsHost = { querySelector: () => summary }
-    palette.modalEl = { querySelector: () => null }
-    for (const key of ['Enter', ' ']) {
-      let prevented = false
-      let stopped = false
-      palette.baseNavigationKeyListener({
-        target: summary,
-        key,
-        preventDefault: () => {
-          prevented = true
-        },
-        stopImmediatePropagation: () => {
-          stopped = true
-        },
-      })
-      assert.equal(prevented && stopped, true)
-    }
-    assert.equal(clicks, 2)
-    palette.baseNavigationKeyListener({
-      target: summary,
-      key: 'Enter',
-      metaKey: true,
-      preventDefault: () => assert.fail('Leave Cmd+Enter to the Palette scope'),
-    })
-    assert.equal(clicks, 2)
+    assert.equal(
+      palette.handlers.get('Mod+Enter')({ preventDefault: () => assert.fail('No toggle') }),
+      false,
+    )
   })
 
   for (const query of ['> note statistics', '> statistics']) {
@@ -525,18 +499,10 @@ describe('Combined note statistics title', () => {
       const hasToggleHint = palette.instructions.some(
         (item: { purpose: string }) => item.purpose === 'toggle task completion',
       )
-      if (hasTasks) {
-        assert.ok(details)
-        assert.equal(Boolean(details.open), false)
-        assert.equal(hasToggleHint, true)
-        palette.handlers.get('Mod+Enter')({ preventDefault() {} })
-        assert.equal(details.open, true)
-        palette.handlers.get('Mod+Enter')({ preventDefault() {} })
-        assert.equal(details.open, false)
-      } else {
-        assert.equal(details, undefined)
-        assert.equal(hasToggleHint, false)
-      }
+      // Completion moved to the tasks view, whether or not the note has tasks.
+      void hasTasks
+      assert.equal(details, undefined)
+      assert.equal(hasToggleHint, false)
       assert.equal(host.children.filter((child) => child.tag === 'header').length, 1)
       const header = host.children.find((child) => child.tag === 'header')!
       return {
@@ -579,4 +545,190 @@ describe('Palette Back shortcut', () => {
       assert.equal(palette.mode, 'search')
       assert.equal(palette.inputEl.value, '')
     })
+})
+
+describe('Note tasks view', () => {
+  const setup = () => {
+    const palette = new UniversalPalette({}, DEFAULT_SETTINGS, {}, [])
+    const classes = new Set<string>()
+    palette.modalEl = {
+      toggleClass: (name: string, on: boolean) => (on ? classes.add(name) : classes.delete(name)),
+      removeClass: (...names: string[]) => names.forEach((name) => classes.delete(name)),
+    }
+    palette.inputEl.setAttribute = () => {}
+    palette.mode = 'tasks'
+    palette.tasksFile = new MockTFile('Plan.md')
+    palette.setNoteTasks([
+      { line: 0, status: ' ', text: 'Write spec', statusOffset: 3 },
+      { line: 1, status: 'x', text: 'Review sdd', statusOffset: 3 },
+    ])
+    return { palette, classes }
+  }
+  const key = (key: string, extra: Partial<KeyboardEvent> = {}) =>
+    ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...extra }) as never
+  const mod = process.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true }
+  const purposes = (palette: { instructions: { purpose: string }[] }) =>
+    palette.instructions.map((item) => item.purpose)
+
+  it('lists tasks in order, filters them, and keeps default hints plus Edit', () => {
+    const { palette } = setup()
+    assert.deepEqual(
+      palette.getSuggestions('').map((item: { title: string }) => item.title),
+      ['Write spec', 'Review sdd'],
+    )
+    assert.deepEqual(
+      palette.getSuggestions('"sdd"').map((item: { title: string }) => item.title),
+      ['Review sdd'],
+    )
+    palette.updateInstructions('')
+    assert.deepEqual(purposes(palette), ['navigate', 'select', 'edit', 'back', 'dismiss'])
+  })
+
+  it('enters Edit mode, captures status keys, and leaves other typing alone', () => {
+    const { palette, classes } = setup()
+    const queued: [string, string][] = []
+    palette.queueTaskStatus = (id: string, status: string) => queued.push([id, status])
+    palette.getSelectedItem = () => palette.taskItems[1]
+    assert.equal(palette.handleTaskKey(key('x')), false, 'Standard mode keeps filtering')
+    assert.equal(palette.handleTaskKey(key('e', mod)), true)
+    assert.equal(palette.taskEditMode, true)
+    assert.equal(palette.inputEl.readOnly, true)
+    assert.ok(classes.has('seam-palette-tasks-editing'))
+    assert.deepEqual(purposes(palette), [
+      'navigate',
+      'select',
+      'complete',
+      'cancel',
+      'move',
+      'schedule',
+      'exit edit',
+      'back',
+      'dismiss',
+    ])
+    for (const status of ['x', 'X', '-', '>', '<'])
+      assert.equal(palette.handleTaskKey(key(status)), true)
+    assert.equal(palette.handleTaskKey(key('a')), false)
+    assert.equal(palette.handleTaskKey(key('x', mod)), false)
+    assert.deepEqual(queued, [
+      ['task-1', 'x'],
+      ['task-1', 'x'],
+      ['task-1', '-'],
+      ['task-1', '>'],
+      ['task-1', '<'],
+    ])
+    palette.handleTaskKey(key('e', mod))
+    assert.equal(palette.taskEditMode, false)
+    assert.equal(palette.inputEl.readOnly, false)
+  })
+
+  it('jumps to the selected task with Enter in both modes', () => {
+    const { palette } = setup()
+    const jumped: string[] = []
+    palette.jumpToTask = (item: { id: string }) => jumped.push(item.id)
+    palette.selectSuggestion(palette.taskItems[0], {})
+    palette.taskEditMode = true
+    palette.selectSuggestion(palette.taskItems[1], {})
+    assert.deepEqual(jumped, ['task-0', 'task-1'])
+  })
+
+  it('toggles the completion summary with Mod+Enter and shows its hint only with tasks', () => {
+    const { palette } = setup()
+    const host = { hidden: true, hasChildNodes: () => true }
+    palette.taskCompletionHost = host
+    palette.handlers.get('Mod+Enter')({ preventDefault() {} })
+    assert.equal(host.hidden, false)
+    palette.handlers.get('Mod+Enter')({ preventDefault() {} })
+    assert.equal(host.hidden, true)
+    palette.updateInstructions('')
+    assert.ok(purposes(palette).includes('toggle task completion'))
+    host.hasChildNodes = () => false
+    palette.updateInstructions('')
+    assert.equal(purposes(palette).includes('toggle task completion'), false)
+  })
+})
+
+describe('Create a note from filtered searches without results', () => {
+  const notices: string[] = []
+  require.cache['obsidian']!.exports.Notice ??= class {
+    constructor(message: string) {
+      notices.push(message)
+    }
+  }
+  const setup = () => {
+    const created: { path: string; tags?: unknown }[] = []
+    const opened: string[] = []
+    const app = {
+      vault: {
+        getAbstractFileByPath: (path: string) =>
+          path === 'Fleeting' || path === 'Projects' || path === 'Fleeting/Taken.md' ? {} : null,
+        createFolder: async () => {},
+        create: async (path: string) => {
+          created.push({ path })
+          return { path }
+        },
+      },
+      fileManager: {
+        processFrontMatter: async (_file: unknown, fn: (data: Record<string, unknown>) => void) => {
+          const data: Record<string, unknown> = {}
+          fn(data)
+          created[created.length - 1].tags = data.tags
+        },
+      },
+      workspace: {
+        getLeaf: () => ({ openFile: async (file: { path: string }) => opened.push(file.path) }),
+      },
+    }
+    const palette = new UniversalPalette(app, DEFAULT_SETTINGS, {}, [])
+    palette.updateInstructions = () => {}
+    return { palette, created, opened }
+  }
+
+  it('offers the typed text with chip tags and creates a matching note in Fleeting', async () => {
+    const { palette, created, opened } = setup()
+    const [item] = palette.withFilteredCreateSuggestion(
+      [],
+      '#projects/idea !#archived A new project for the house',
+    )
+    assert.equal(item.type, 'create')
+    assert.equal(item.title, t().paletteCreateNoteTitle('A new project for the house'))
+    assert.equal(item.description, 'Fleeting #projects/idea')
+    assert.equal(palette.createSuggestionActive, true)
+    await item.action()
+    assert.deepEqual(created, [
+      { path: 'Fleeting/A new project for the house.md', tags: ['projects/idea'] },
+    ])
+    assert.deepEqual(opened, ['Fleeting/A new project for the house.md'])
+  })
+
+  it('uses a folder filter, quoted titles, the first OR branch, and numbered conflicts', async () => {
+    const { palette, created } = setup()
+    const [inFolder] = palette.withFilteredCreateSuggestion([], '/Projects #a || #b "Plan - v2"')
+    assert.equal(inFolder.description, 'Projects #a')
+    await inFolder.action()
+    const [taken] = palette.withFilteredCreateSuggestion([], '#x Taken')
+    await taken.action()
+    assert.deepEqual(
+      created.map((entry) => entry.path),
+      ['Projects/Plan - v2.md', 'Fleeting/Taken 1.md'],
+    )
+  })
+
+  it('stays out of the way when there are results or no text to use as a title', () => {
+    const { palette } = setup()
+    const result = [{ id: 'n', title: 'Note', description: '', type: 'note' }]
+    assert.equal(palette.withFilteredCreateSuggestion(result, '#tag text'), result)
+    assert.deepEqual(palette.withFilteredCreateSuggestion([], '#tag /Projects'), [])
+  })
+
+  it('creates Permanent notes for @permanent and keeps custom query filters', () => {
+    const { palette } = setup()
+    const permanent = palette.filteredCreateSuggestion('Idea', '', DEFAULT_SETTINGS.permanentFolder)
+    assert.equal(permanent.description, DEFAULT_SETTINGS.permanentFolder)
+    const custom = palette.customSearchCreateSuggestion(
+      { id: 'c1', identifier: '@ideas', filterQuery: '#projects/idea', mode: 'tags' },
+      'House',
+    )
+    assert.equal(custom.customSearchId, 'c1')
+    assert.equal(custom.description, 'Fleeting #projects/idea')
+  })
 })

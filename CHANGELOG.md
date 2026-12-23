@@ -2,6 +2,38 @@
 
 What's new and changed in each Seam release.
 
+## [5.1.1] - 2026-12-22
+
+<!-- iterations: iteration_25..iteration_27 -->
+
+### Added
+
+- **Note tasks**: Run **View tasks for this note** to see the note's tasks in order and press Enter to jump to one. Press Cmd/Ctrl+E to edit, then mark a task completed (`x`), canceled (`-`), moved (`>`), or scheduled (`<`).
+
+!["Tasks view"](https://raw.githubusercontent.com/WillACosta/obsidian-seam/5.1.1/docs/images/v5.1.1/tasks.png)
+
+- **Exact phrase search**: Wrap text in single or double quotes, like `"spec driven - sdd"`, to search for that exact phrase. You can combine it with tags, folders, and `@` searches.
+
+- **Create from any search**: When a tag, folder, or `@` search finds nothing, create a note from the text you typed. The note gets the search's tags and folder.
+
+!["Create a new note"](https://raw.githubusercontent.com/WillACosta/obsidian-seam/5.1.1/docs/images/v5.1.1/create_n_note.png)
+
+- **Faster URL previews**: Paste a URL to turn it into a preview, or select one and choose **Embed URL** from the editor menu. Press Cmd/Ctrl+Shift+V to paste the plain link instead. URLs pasted into code or frontmatter stay as text.
+
+!["URL preview"](https://raw.githubusercontent.com/WillACosta/obsidian-seam/5.1.1/docs/images/v5.1.1/url_prev.png)
+
+### Changed
+
+- **URL previews are on by default** for new installs. If you turned them off, they stay off. Previews contact the linked website to fetch titles and images.
+- **Note completion** moved from Note statistics to the tasks view, with a simpler one-line summary.
+- **Tag searches with text**: e.g. `#projects/idea house` now shows only tagged notes that also mention "house".
+- **Saved searches without a folder** now create notes in your Fleeting folder.
+- **Calendar on mobile** no longer shows keyboard shortcut tooltips.
+
+### Fixed
+
+- URL previews no longer disappear after restarting Obsidian. They're saved locally, show offline, and refresh when you edit a preview's details.
+
 ## [5.0.0] - 2026-11-06
 
 <!-- iterations: iteration_18..iteration_24 -->

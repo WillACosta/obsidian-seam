@@ -1,5 +1,6 @@
 import { AbstractInputSuggest, App, setIcon, TFolder } from 'obsidian'
 import { SearchService } from '../search/SearchService'
+import { tokenizeQuery } from '../search/QueryParser'
 
 interface TagSuggestion {
   tag: string
@@ -8,6 +9,9 @@ interface TagSuggestion {
 }
 
 export function getTagInputContext(query: string): { prefix: string; excluded: boolean } | null {
+  // A # inside a quoted phrase is literal text, not a tag being typed.
+  const segments = tokenizeQuery(query)
+  if (/\S$/.test(query) && segments[segments.length - 1]?.quoted) return null
   const token = query.split(/\s+/).pop() ?? ''
   const excluded = token.startsWith('!#')
   if (!token.startsWith('#') && !excluded) return null

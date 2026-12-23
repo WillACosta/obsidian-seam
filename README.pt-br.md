@@ -28,11 +28,11 @@ Suas ideias a passam por um fluxo simples entre `Fleeting`, `Permanent` e `Archi
 
 A Paleta Universal reúne buscas e ações em um só lugar. Encontre notas pelo título, conteúdo, tag ou pasta, veja os trechos correspondentes e crie novas notas quando precisar. Para executar comandos do Seam, digite `>` ou abra a Paleta diretamente no modo de comandos.
 
-Combine filtros, como em `/Fleeting #projeto !#archived`, e salve as buscas que usa com frequência. Você também pode fixar notas, comandos e consultas para acessá-los rapidamente ou explorar uma Base do Obsidian em tabela ou cartões sem sair da Paleta.
+Combine filtros, como em `/Fleeting #projeto !#archived`, e use aspas simples ou duplas, como em `"spec driven - sdd"`, para buscar um termo exato. Salve as buscas que usa com frequência. Você também pode fixar notas, comandos e consultas para acessá-los rapidamente ou explorar uma Base do Obsidian em tabela ou cartões sem sair da Paleta.
 
-![Busca combinada](docs/images/combined_search.png)
+![Busca combinada](docs/images/showcase/combined_search.png)
 
-![Buscas personalizadas e Bases](docs/images/special_queries_bookshelf.png)
+![Buscas personalizadas e Bases](docs/images/showcase/special_query.png)
 
 ## Mais espaço para escrever
 
@@ -40,38 +40,37 @@ Combine filtros, como em `/Fleeting #projeto !#archived`, e salve as buscas que 
 
 Crie notas efêmeras pela Paleta ou configure opções de Captura Rápida com suas pastas e modelos. Quando uma nota estiver pronta, adicione `#permanent`; para arquivá-la, use `#archive`. O Seam move os arquivos automaticamente e também pode remover tags e propriedades que você não usa mais.
 
-![Criando uma nota](docs/images/creating_new_note.png)
+![Criando uma nota](docs/images/showcase/new_note.png)
 
 ### Conecte seus dias
 
 Com `@calendar`, você navega pelas notas diárias e cria novas notas a partir de um modelo. Também pode abrir ou criar notas semanais e anuais, fixar notas importantes no calendário e transferir tarefas pendentes entre dias.
 
-![Calendário](docs/images/calendar.png)
+![Calendário](docs/images/showcase/calendar.png)
 
 ### Acompanhe seu progresso
 
-Nas **Estatísticas globais**, acompanhe o total de notas e palavras, sua atividade de escrita, sequências e tendências ao longo dos meses. Selecione um dia para revisitar suas notas. Quando quiser ver os detalhes de uma nota, consulte suas estatísticas, tarefas concluídas ou estrutura diretamente na Paleta.
+Nas **Estatísticas globais**, acompanhe o total de notas e palavras, sua atividade de escrita, sequências e tendências ao longo dos meses. Selecione um dia para revisitar suas notas. Quando quiser ver os detalhes de uma nota, consulte suas estatísticas ou estrutura diretamente na Paleta. Com **Ver tarefas desta nota**, você vê as tarefas na ordem em que aparecem, acompanha a conclusão, abre uma tarefa e a marca como concluída, cancelada, movida ou agendada pelo teclado.
 
 O histórico de escrita mostra a atividade registrada a partir do momento em que o Seam começa a acompanhá-la. Suas notas anteriores também entram nos totais do cofre. Para sincronizar o histórico pelo Obsidian Sync, ative **Sincronizar todos os outros tipos** em cada dispositivo.
 
-![Painel Estatísticas](docs/images/dashboard_stats.png)
+![Painel Estatísticas](docs/images/showcase/global_stats.png)
 
 ### Mantenha suas fontes por perto
 
 Crie notas vinculadas aos documentos e imagens que usa como referência e encontre tudo com `@sources`. O Seam também pode criar essas notas automaticamente para os arquivos da pasta de fontes que você escolher. Para ler PDFs, há ainda a opção de exibir as páginas em sequência.
 
-![Nota de fonte com PDF](docs/images/sources.png)
+![Nota de fonte com PDF](docs/images/showcase/source_file.png)
 
 ### Adicione imagens e links
 
 Crie galerias com **Layout de imagens**, adicione legendas e mostre links como cartões ou prévias compactas. Recolha títulos e listas, suavize tarefas concluídas ou mova-as automaticamente para o final da lista.
 
-Encontre essas ferramentas em **Editor e mídia** na Paleta e escolha quais usar em **Configurações → Seam → Editor e mídia**. As prévias de URL e a ordenação automática de tarefas ficam desativadas por padrão. Prévias e imagens remotas acessam seus sites de origem.
+Encontre essas ferramentas em **Editor e mídia** na Paleta e escolha quais usar em **Configurações → Seam → Editor e mídia**. Cole uma URL para criar uma prévia ou selecione uma URL e use **Incorporar URL** no menu do editor ou na paleta de comandos. Para colar apenas a URL, use Cmd+Shift+V no macOS ou Ctrl+Shift+V no Windows/Linux. As prévias baixadas ficam salvas na pasta do plugin e continuam disponíveis após reiniciar o Obsidian ou sem conexão. A ordenação automática de tarefas fica desativada por padrão. Prévias e imagens remotas acessam seus sites de origem.
 
 Veja as [opções de layout de imagens](docs/image-layouts.md).
 
-<!-- Captura de tela: galeria com legendas -->
-<!-- Captura de tela: estilos de prévia de URL -->
+![Layout de imagem e URL preview](docs/images/showcase/img_layout_url_prev.png)
 
 ## Comece a usar
 
@@ -84,7 +83,7 @@ O Seam requer o Obsidian **1.13.0** ou posterior.
 
 A inicialização também oferece uma Base Bookshelf e as buscas `@bookshelf` e `@reading`. Você pode revisar todas as alterações propostas antes de aplicá-las.
 
-<!-- Captura de tela ou GIF: Inicializar Seam e Bookshelf -->
+![Estante de livros](docs/images/showcase/bookshelf.png)
 
 Se preferir instalar manualmente, baixe `main.js`, `manifest.json` e `styles.css` na página de [Releases](https://github.com/WillACosta/obsidian-seam/releases). Coloque os arquivos em `<cofre>/.obsidian/plugins/obsidian-seam/`, recarregue o Obsidian e ative o Seam.
 

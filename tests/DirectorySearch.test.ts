@@ -49,6 +49,12 @@ describe('Directory filtering and match counts', () => {
     )
     assert.equal(service.search('dir:Fleeting').length, 2)
   })
+  it('applies text after an inline tag instead of returning every tagged note', async () => {
+    const service = new SearchService(app, DEFAULT_SETTINGS)
+    assert.equal((await service.searchWithContent('#ai helps again')).length, files.length)
+    assert.deepEqual(await service.searchWithContent('#ai "A new project for the house"'), [])
+    assert.equal((await service.searchWithContent('#ai')).length, files.length)
+  })
   it('counts literal case-insensitive matches even when the filename matches', async () => {
     const service = new SearchService(app, DEFAULT_SETTINGS)
     const results = await service.searchWithContent('AI')

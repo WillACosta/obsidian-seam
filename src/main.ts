@@ -75,6 +75,7 @@ const PALETTE_COMMAND_IDS: Record<string, string> = {
   'process-pending': 'cmd-process-pending',
   'show-status': 'cmd-show-status',
   'show-note-outline': 'cmd-note-outline',
+  'show-note-tasks': 'cmd-note-tasks',
   'show-note-statistics': 'cmd-note-statistics',
   'delete-current-note': 'cmd-delete-current-note',
   'archive-current-note': 'cmd-archive-current',
@@ -364,6 +365,17 @@ export default class SeamPlugin extends Plugin {
         const file = this.app.workspace.getActiveFile()
         if (!file || file.extension !== 'md') return false
         if (!checking) void this.openNoteOutline(file)
+        return true
+      },
+    })
+
+    this.registerSeamCommand({
+      id: 'show-note-tasks',
+      name: t().cmdViewNoteTasks,
+      checkCallback: (checking: boolean) => {
+        const file = this.app.workspace.getActiveFile()
+        if (!file || file.extension !== 'md') return false
+        if (!checking) void this.openNoteTasks(file)
         return true
       },
     })
@@ -706,6 +718,23 @@ export default class SeamPlugin extends Plugin {
     palette.showNoteOutline(file)
   }
 
+  private async openNoteTasks(file: TFile): Promise<void> {
+    const palette = new UniversalPalette(
+      this.app,
+      this.settings,
+      this.searchService,
+      await this.getPaletteCommands(),
+      this.calendarPins,
+      this.globalStatistics,
+      this.getPinnedCommandItems(),
+      (id, panel) => this.editorMedia.openView(id, panel),
+      this.outlineFolding,
+    )
+    this.openTrackedPalette(palette)
+    palette.showCommands()
+    void palette.showNoteTasks(file)
+  }
+
   private async openGlobalStatistics(): Promise<void> {
     const palette = new UniversalPalette(
       this.app,
@@ -977,6 +1006,15 @@ export default class SeamPlugin extends Plugin {
           action: () => this.openNoteOutline(activeFile),
         },
         {
+          id: 'cmd-note-tasks',
+          title: t().cmdViewNoteTasks,
+          description: activeFile.basename,
+          type: 'command',
+          icon: seamCommandIcon('show-note-tasks'),
+          file: activeFile,
+          action: () => this.openNoteTasks(activeFile),
+        },
+        {
           id: 'cmd-note-statistics',
           title: t().cmdShowNoteStatistics,
           description: activeFile.basename,
@@ -1196,7 +1234,7 @@ export default class SeamPlugin extends Plugin {
               )
               .map((id) =>
                 ['cmd-note-completion', 'registered:show-note-completion'].includes(id)
-                  ? 'cmd-note-statistics'
+                  ? 'cmd-note-tasks'
                   : id,
               ),
           ),

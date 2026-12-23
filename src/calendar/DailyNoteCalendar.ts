@@ -504,6 +504,8 @@ export class DailyNoteCalendar extends Component {
     })
   }
   private shortcutTooltip(button: HTMLElement, shortcuts: [string, string][]): void {
+    // Keyboard hints are unusable on touch devices, where a tap would leave them stuck open.
+    if (Platform.isMobile) return
     const tooltip = button.createSpan({
       cls: 'seam-calendar-shortcut-tooltip',
       attr: { 'aria-hidden': 'true' },

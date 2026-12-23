@@ -32,6 +32,91 @@
   padding-inline-start: 72px;
 }
 
+/* Note tasks: checkbox rows in document order, with an optional one-line completion summary. */
+.seam-palette-task {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-2);
+}
+.seam-palette-task-status {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 1.5em;
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+}
+.seam-palette-task-status svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+.seam-palette-task .seam-palette-title {
+  overflow-wrap: anywhere;
+}
+.seam-palette-task[data-task-status='x'] .seam-palette-task-status {
+  color: var(--interactive-accent);
+}
+.seam-palette-task:is([data-task-status='x'], [data-task-status='-']) .seam-palette-title {
+  color: var(--text-muted);
+}
+.seam-palette-task[data-task-status='-'] .seam-palette-title {
+  text-decoration: line-through;
+}
+.prompt.seam-palette-tasks-editing .prompt-input {
+  caret-color: transparent;
+}
+.prompt.seam-palette-tasks-editing .suggestion-item.is-selected .seam-palette-task-status {
+  color: var(--text-accent);
+}
+.seam-note-completion {
+  padding: var(--size-4-2) var(--size-4-3);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.seam-note-completion-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+  font-size: var(--font-ui-small);
+}
+.seam-note-completion-percent {
+  font-weight: var(--font-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.seam-note-completion-bar {
+  appearance: none;
+  flex: 1;
+  min-width: 48px;
+  height: 4px;
+  border: 0;
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  background: var(--background-modifier-border);
+  accent-color: var(--interactive-accent);
+}
+.seam-note-completion-bar::-webkit-progress-bar {
+  background: var(--background-modifier-border);
+}
+.seam-note-completion-bar::-webkit-progress-value {
+  background: var(--interactive-accent);
+}
+.seam-note-completion-bar::-moz-progress-bar {
+  background: var(--interactive-accent);
+}
+.seam-note-completion-details {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .seam-note-completion-row {
+    flex-wrap: wrap;
+  }
+  .seam-note-completion-details {
+    white-space: normal;
+  }
+}
+
 .prompt.seam-palette-statistics .prompt-input-container,
 .prompt.seam-palette-statistics .prompt-results {
   display: none;
@@ -1436,59 +1521,6 @@ body.is-mobile
   margin-inline-start: auto;
   white-space: nowrap;
 }
-.seam-note-completion-summary {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-top: 20px;
-}
-.seam-note-completion-percent {
-  font-size: 3em;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-}
-.seam-note-completion-bar {
-  appearance: none;
-  display: block;
-  width: 100%;
-  height: 8px;
-  margin-block: 12px 24px;
-  border: 0;
-  border-radius: var(--radius-l);
-  overflow: hidden;
-  background: var(--background-modifier-border);
-  accent-color: var(--interactive-accent);
-}
-.seam-note-completion-bar::-webkit-progress-bar {
-  background: var(--background-modifier-border);
-  border-radius: var(--radius-l);
-}
-.seam-note-completion-bar::-webkit-progress-value {
-  background: var(--interactive-accent);
-  border-radius: var(--radius-l);
-  animation: seam-completion-reveal 320ms ease-out;
-}
-.seam-note-completion-bar::-moz-progress-bar {
-  background: var(--interactive-accent);
-  border-radius: var(--radius-l);
-}
-.seam-note-completion-counts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  margin: 0;
-}
-.seam-note-completion-count dt {
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-  overflow-wrap: anywhere;
-}
-.seam-note-completion-count dd {
-  margin: 6px 0 0;
-  font-size: 1.5em;
-  font-variant-numeric: tabular-nums;
-}
 .seam-periodic-confirmation-path {
   color: var(--text-muted);
   overflow-wrap: anywhere;
@@ -1499,19 +1531,6 @@ body.is-mobile
   gap: 8px;
   flex-wrap: wrap;
   margin-top: 24px;
-}
-@keyframes seam-completion-reveal {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .seam-note-completion-bar::-webkit-progress-value {
-    animation: none;
-  }
 }
 
 /* Global writing statistics share the Palette's report navigation and theme. */
@@ -3105,38 +3124,6 @@ body.is-mobile .seam-layout-thumbnail-actions > button {
 body.is-mobile .seam-media-view .seam-media-confirm {
   min-width: 44px;
   min-height: 44px;
-}
-
-.seam-note-completion-section {
-  border-top: 1px solid var(--background-modifier-border);
-  margin-top: var(--size-4-4);
-  padding-top: var(--size-4-3);
-}
-.seam-note-completion-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  cursor: pointer;
-  list-style: none;
-  font-weight: var(--font-semibold);
-}
-.seam-note-completion-toggle::-webkit-details-marker {
-  display: none;
-}
-.seam-note-completion-chevron {
-  display: flex;
-  transition: transform 160ms ease;
-}
-.seam-note-completion-section[open] .seam-note-completion-chevron {
-  transform: rotate(90deg);
-}
-.seam-note-completion-content {
-  margin-top: var(--size-4-3);
-}
-@media (prefers-reduced-motion: reduce) {
-  .seam-note-completion-chevron {
-    transition: none;
-  }
 }
 
 /* Ctrl+Tab previews stay in one horizontally scrollable row. */
