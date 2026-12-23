@@ -29,7 +29,6 @@
     "esbuild": "^0.17.0",
     "eslint": "^10.10.0",
     "eslint-config-prettier": "10.1.8",
-    "moment": "2.29.4",
     "obsidian": "latest",
     "prettier": "3.9.10",
     "tslib": "^2.4.0",

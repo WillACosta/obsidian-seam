@@ -1,5 +1,5 @@
 import { App, TFile } from 'obsidian'
-import type { Moment } from 'moment'
+import type { Moment } from '../utils/moment'
 import { createDailyNote, DailyNoteSettings, dailyNotePath } from '../daily/DailyNotes'
 
 export type CalendarPage = 'days' | 'months' | 'years'
