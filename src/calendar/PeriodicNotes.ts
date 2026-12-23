@@ -1,5 +1,5 @@
 import { App, normalizePath, TFile, TFolder } from 'obsidian'
-import type { Moment } from 'moment'
+import type { Moment } from '../utils/moment'
 import { DailyNoteSettings, dailyNotePath } from '../daily/DailyNotes'
 
 const record = (value: unknown): Record<string, unknown> | null =>

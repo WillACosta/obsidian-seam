@@ -1,5 +1,5 @@
 import { App, TFile } from 'obsidian'
-import type { Moment } from 'moment'
+import type { Moment } from '../utils/moment'
 import { DailyNoteSettings } from '../daily/DailyNotes'
 import { SeamSettings } from '../types'
 import { periodNotePath, readPeriodicConfig, resolvePeriodNote } from './PeriodicNotes'

@@ -1,6 +1,5 @@
 import { App, TFile } from 'obsidian'
-import { moment } from '../utils/moment'
-import type { Moment } from 'moment'
+import { moment, type Moment } from '../utils/moment'
 import { SeamSettings } from '../types'
 import { detectLocale } from '../i18n'
 import { readWeeklyNoteSettings, resolveWeeklyNote, weeklyNotePath } from './WeeklyNotes'

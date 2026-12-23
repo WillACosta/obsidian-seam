@@ -15,6 +15,50 @@ export function validUrl(value: string): string | null {
     return null
   }
 }
+/** Accept only one complete HTTP(S) URL, never surrounding prose or multiple lines. */
+export function selectedPreviewUrl(value: string): string | null {
+  const text = value.trim()
+  if (!/^https?:\/\/\S+$/i.test(text)) return null
+  return validUrl(text)
+}
+/** Cmd+Shift+V on macOS or Ctrl+Shift+V elsewhere pastes a URL as plain text. */
+export function isPlainPasteShortcut(
+  event: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
+  isMacOS: boolean,
+): boolean {
+  const mod = isMacOS ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+  return (
+    mod &&
+    event.shiftKey &&
+    !event.altKey &&
+    (event.key.toLowerCase() === 'v' || event.code === 'KeyV')
+  )
+}
+/** Avoid replacing literal URLs pasted into frontmatter, fenced blocks, or inline code. */
+export function canPreviewPaste(text: string, line: number, ch: number): boolean {
+  const lines = text.split('\n')
+  let frontmatter = lines[0]?.trim() === '---'
+  let fence: { marker: string; length: number } | null = null
+  for (let i = 0; i < line; i++) {
+    if (frontmatter) {
+      if (i > 0 && /^(---|\.\.\.)\s*$/.test(lines[i])) frontmatter = false
+      continue
+    }
+    const match = /^ {0,3}(`{3,}|~{3,})/.exec(lines[i])
+    if (!match) continue
+    if (!fence) fence = { marker: match[1][0], length: match[1].length }
+    else if (match[1][0] === fence.marker && match[1].length >= fence.length) fence = null
+  }
+  if (frontmatter || fence || /^(?: {4}| {0,3}(?:`{3,}|~{3,}))/.test(lines[line] ?? ''))
+    return false
+  const before = (lines[line] ?? '').slice(0, ch)
+  let delimiter = 0
+  for (const match of before.matchAll(/(?<!\\)`+/g)) {
+    if (!delimiter) delimiter = match[0].length
+    else if (delimiter === match[0].length) delimiter = 0
+  }
+  return delimiter === 0
+}
 export function parseEmbed(source: string, parseYaml: (text: string) => unknown): Embed | null {
   const raw = source.trim()
   let data: Record<string, unknown>

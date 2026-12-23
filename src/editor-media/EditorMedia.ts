@@ -11,12 +11,23 @@ import {
   requestUrl,
   stringifyYaml,
   normalizePath,
+  Platform,
 } from 'obsidian'
 import { ImageCache } from './image-cache'
+import { PreviewCache, PreviewMetadata, previewFingerprint } from './preview-cache'
 import { LayoutService } from './layout/service'
 import { foldService } from '@codemirror/language'
 import { findFoldGroup, FoldGroup } from './folding'
-import { ImageMatch, images, parseEmbed, setCaption, sortTasks } from './core'
+import {
+  canPreviewPaste,
+  isPlainPasteShortcut,
+  ImageMatch,
+  images,
+  parseEmbed,
+  selectedPreviewUrl,
+  setCaption,
+  sortTasks,
+} from './core'
 
 import { EmbedModal, ImagePicker, preview, PanelContext, MediaModal } from './ui'
 
@@ -24,7 +35,6 @@ import { EditorMediaSettings, EditorMediaView } from './settings'
 import { PaletteItem } from '../types'
 import { t } from '../i18n'
 
-type Metadata = { title?: string; description?: string; image?: string }
 class TextModal extends MediaModal {
   constructor(
     app: App,
@@ -83,14 +93,72 @@ export class EditorMedia extends Plugin {
   }
   private layoutService!: LayoutService
   private pendingFold: FoldGroup | null = null
-  private cache = new Map<string, Promise<Metadata>>()
+  private previewCache: PreviewCache | null = null
   private imageCache!: ImageCache
+  /** Cmd/Ctrl+Shift+V pastes the clipboard as typed; ClipboardEvent itself has no modifiers. */
+  private plainPasteUntil = 0
+  private readonly trackPlainPaste = (event: KeyboardEvent): void => {
+    if (isPlainPasteShortcut(event, Platform.isMacOS)) this.plainPasteUntil = Date.now() + 1000
+  }
   onload() {
     this.active = true
-    if (this.mediaSettings.captions) {
-      const adapter = this.app.vault.adapter
-      const pluginPath =
-        this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`
+    const adapter = this.app.vault.adapter
+    const pluginPath =
+      this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`
+    if (this.mediaSettings.previews) {
+      const previewPath = normalizePath(`${pluginPath}/url-previews.json`)
+      this.previewCache = new PreviewCache(
+        {
+          load: async () =>
+            (await adapter.exists(previewPath))
+              ? (JSON.parse(await adapter.read(previewPath)) as unknown)
+              : null,
+          save: (entries) => adapter.write(previewPath, JSON.stringify({ version: 1, entries })),
+        },
+        (url) => this.downloadMetadata(url),
+      )
+      const cache = this.previewCache
+      this.register(() => void cache.flush())
+      this.registerDomEvent(window, 'keydown', this.trackPlainPaste, { capture: true })
+      this.registerEvent(
+        this.app.workspace.on('window-open', (_window, win) =>
+          this.registerDomEvent(win, 'keydown', this.trackPlainPaste, { capture: true }),
+        ),
+      )
+      this.registerEvent(
+        this.app.workspace.on('editor-paste', (event, editor) => {
+          if (!this.mediaSettings.previewPaste || !event.clipboardData) return
+          if (event.defaultPrevented) return
+          if (Date.now() < this.plainPasteUntil) {
+            this.plainPasteUntil = 0
+            return
+          }
+          const from = editor.getCursor('from')
+          if (!canPreviewPaste(editor.getValue(), from.line, from.ch)) return
+          const url = selectedPreviewUrl(event.clipboardData.getData('text/plain'))
+          if (!url) return
+          event.preventDefault()
+          this.insertPreview(editor, url)
+        }),
+      )
+      this.registerEvent(
+        this.app.workspace.on('editor-menu', (menu, editor) => {
+          if (!this.mediaSettings.previewMenu) return
+          menu.addItem((item) =>
+            item
+              .setTitle(t().editorMediaEmbed)
+              .setIcon('link')
+              .onClick(() => {
+                const url = selectedPreviewUrl(editor.getSelection())
+                if (url) this.insertPreview(editor, url)
+                else void this.embed()
+              }),
+          )
+        }),
+      )
+    }
+    // Caption thumbnails and URL preview images share one disk cache.
+    if (this.mediaSettings.captions || this.mediaSettings.previews) {
       const cachePath = normalizePath(`${pluginPath}/image-cache`)
       let ready: Promise<void> | undefined
       this.imageCache = new ImageCache(
@@ -379,8 +447,23 @@ export class EditorMedia extends Plugin {
       this.layoutService.insert(editor, this.app.workspace.getActiveFile()?.path || '', panel),
     )
   }
+  private insertPreview(editor: Editor, url: string): void {
+    const from = editor.getCursor('from')
+    const to = editor.getCursor('to')
+    const prefix = editor.getLine(from.line).slice(0, from.ch).trim() ? '\n' : ''
+    const suffix = editor.getLine(to.line).slice(to.ch).trim() ? '\n' : ''
+    editor.replaceSelection(
+      `${prefix}\`\`\`seam-embed\n${stringifyYaml({ url, style: 'card' })}\`\`\`\n${suffix}`,
+    )
+  }
   embed(panel?: PanelContext) {
     return this.withEditor((editor) => {
+      const url = selectedPreviewUrl(editor.getSelection())
+      if (this.mediaSettings.previewSelection && url) {
+        this.insertPreview(editor, url)
+        panel?.close()
+        return
+      }
       const modal = new EmbedModal(
         this.app,
         (embed) => editor.replaceSelection('```seam-embed\n' + stringifyYaml(embed) + '```\n'),
@@ -449,38 +532,32 @@ export class EditorMedia extends Plugin {
       this.pendingFold = null
     }
   }
-  async metadata(url: string): Promise<Metadata> {
-    let pending = this.cache.get(url)
-    if (!pending) {
-      pending = (async () => {
-        const response = await requestUrl({ url, throw: false })
-        if (response.status < 200 || response.status >= 300) throw Error('Request failed')
-        const doc = new DOMParser().parseFromString(response.text, 'text/html')
-        const meta = (key: string) =>
-          doc
-            .querySelector(`meta[property="${key}"],meta[name="${key}"]`)
-            ?.getAttribute('content')
-            ?.trim()
-            .slice(0, 1000)
-        const image = meta('og:image') || meta('twitter:image')
-        let imageUrl: string | null = null
-        try {
-          if (image) {
-            const resolved = new URL(image, url)
-            if (['http:', 'https:'].includes(resolved.protocol)) imageUrl = resolved.href
-          }
-        } catch {
-          // Invalid image URLs are ignored.
-        }
-        return {
-          title: meta('og:title') || doc.querySelector('title')?.textContent?.trim().slice(0, 1000),
-          description: meta('og:description') || meta('description'),
-          image: imageUrl ?? undefined,
-        }
-      })().catch(() => ({}))
-      this.cache.set(url, pending)
+  /** Throws when the page is unavailable, so the cache keeps its last good copy. */
+  private async downloadMetadata(url: string): Promise<PreviewMetadata> {
+    const response = await requestUrl({ url, throw: false })
+    if (response.status < 200 || response.status >= 300) throw Error('Request failed')
+    const doc = new DOMParser().parseFromString(response.text, 'text/html')
+    const meta = (key: string) =>
+      doc
+        .querySelector(`meta[property="${key}"],meta[name="${key}"]`)
+        ?.getAttribute('content')
+        ?.trim()
+        .slice(0, 1000)
+    const image = meta('og:image') || meta('twitter:image')
+    let imageUrl: string | null = null
+    try {
+      if (image) {
+        const resolved = new URL(image, url)
+        if (['http:', 'https:'].includes(resolved.protocol)) imageUrl = resolved.href
+      }
+    } catch {
+      // Invalid image URLs are ignored.
     }
-    return pending
+    return {
+      title: meta('og:title') || doc.querySelector('title')?.textContent?.trim().slice(0, 1000),
+      description: meta('og:description') || meta('description'),
+      image: imageUrl ?? undefined,
+    }
   }
   async renderEmbed(source: string, el: HTMLElement, sourcePath = '') {
     const embed = parseEmbed(source, parseYaml)
@@ -488,20 +565,39 @@ export class EditorMedia extends Plugin {
       el.setText(mediaText('Invalid embed URL.'))
       return
     }
-    preview(this.app, el, embed, sourcePath)
-    if (!this.active || !this.mediaSettings.previews) return
-    const data = await this.metadata(embed.url)
-    if (!this.active || !this.mediaSettings.previews || !el.isConnected) return
-    preview(
-      this.app,
-      el,
-      {
-        ...embed,
-        title: embed.title || data.title,
-        description: embed.description || data.description,
-        image: embed.image || data.image,
-      },
-      sourcePath,
+    const cache = this.previewCache
+    const show = (data: PreviewMetadata) =>
+      preview(
+        this.app,
+        el,
+        {
+          ...embed,
+          title: embed.title || data.title,
+          description: embed.description || data.description,
+          image: embed.image || data.image,
+        },
+        sourcePath,
+        (url) => this.imageCache.get(url),
+      )
+    const live = () => this.active && this.mediaSettings.previews && Boolean(cache)
+    if (!cache) {
+      preview(this.app, el, embed, sourcePath)
+      return
+    }
+    const cached = await cache.cached(embed.url)
+    if (!live()) return
+    show(cached ?? {})
+    const fingerprint = previewFingerprint(embed)
+    if (!cache.needsRefresh(cached, fingerprint)) return
+    const fresh = await cache.refresh(embed.url, fingerprint)
+    if (!fresh || !live() || !el.isConnected) return
+    if (
+      cached &&
+      fresh.title === cached.title &&
+      fresh.description === cached.description &&
+      fresh.image === cached.image
     )
+      return
+    show(fresh)
   }
 }

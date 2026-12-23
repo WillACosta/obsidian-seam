@@ -9,7 +9,7 @@ import {
   setTooltip,
   TFile,
 } from 'obsidian'
-import { moment } from '../utils/moment'
+import { moment, type Moment } from '../utils/moment'
 import { DailyNoteSettings, dailyNoteDate } from '../daily/DailyNotes'
 import { detectLocale, t } from '../i18n'
 import { CalendarPins } from './CalendarPins'
@@ -23,7 +23,6 @@ import {
   WeeklyNoteSettings,
   weeklyNotePath,
 } from './WeeklyNotes'
-import type { Moment } from 'moment'
 import { confirmPeriodicNote } from '../ui/PeriodicNoteConfirmation'
 import { dailyNotePath } from '../daily/DailyNotes'
 import { monthlyNotePath, MonthlyNoteSettings, resolveMonthlyNote } from './MonthlyNotes'
@@ -504,6 +503,8 @@ export class DailyNoteCalendar extends Component {
     })
   }
   private shortcutTooltip(button: HTMLElement, shortcuts: [string, string][]): void {
+    // Keyboard hints are unusable on touch devices, where a tap would leave them stuck open.
+    if (Platform.isMobile) return
     const tooltip = button.createSpan({
       cls: 'seam-calendar-shortcut-tooltip',
       attr: { 'aria-hidden': 'true' },

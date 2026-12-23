@@ -23,9 +23,25 @@ export function summarizeTasks(statuses: string[]): NoteCompletion {
   }
 }
 
+export interface NoteTask {
+  /** Zero-based line in the note. */
+  line: number
+  /** The character inside the checkbox brackets. */
+  status: string
+  /** The visible task text after the checkbox. */
+  text: string
+  /** Offset of the status character within the line, or -1 when it cannot be edited safely. */
+  statusOffset: number
+}
+
 /** Ignore frontmatter, fenced/indented code, and comments; keep nested and quoted task lists. */
 export function countNoteTasks(content: string): NoteCompletion {
-  const statuses: string[] = []
+  return summarizeTasks(parseNoteTasks(content).map((task) => task.status))
+}
+
+/** Tasks in document order, using the same Markdown rules as the completion report. */
+export function parseNoteTasks(content: string): NoteTask[] {
+  const tasks: NoteTask[] = []
   let frontmatter = content.startsWith('---\n') || content.startsWith('---\r\n')
   let fence: string | null = null
   let comment: string | null = null
@@ -37,7 +53,9 @@ export function countNoteTasks(content: string): NoteCompletion {
       if (i > 0 && /^(---|\.\.\.)\s*$/.test(line)) frontmatter = false
       continue
     }
+    const source = line
     line = line.replace(/^(?:\s*>[\t ]?)+/, '')
+    const quotePrefix = source.length - line.length
     const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
     if (fence) {
       if (
@@ -87,9 +105,19 @@ export function countNoteTasks(content: string): NoteCompletion {
     const contentIndent = parents[parents.length - 1]?.contentIndent ?? 0
     if (indent >= contentIndent + 4) continue
     parents.push({ indent, contentIndent: indent + item[2].replace(/\t/g, '    ').length })
-    if (item[3] !== undefined) statuses.push(item[3])
+    if (item[3] !== undefined) {
+      const offset = quotePrefix + item[1].length + item[2].length + 1
+      // Comments may hide text before the checkbox; only edit when the raw line still aligns.
+      const aligned = source[offset - 1] === '[' && source[offset] === item[3]
+      tasks.push({
+        line: i,
+        status: item[3],
+        text: line.slice(item[0].length).trim(),
+        statusOffset: aligned ? offset : -1,
+      })
+    }
   }
-  return summarizeTasks(statuses)
+  return tasks
 }
 
 export function currentNoteCompletion(app: App, file: TFile): NoteCompletion {
@@ -103,11 +131,14 @@ export function currentNoteCompletion(app: App, file: TFile): NoteCompletion {
   )
 }
 
-export async function readNoteCompletion(app: App, file: TFile): Promise<NoteCompletion> {
+/** The editor holds unsaved text for the active source-mode note; otherwise read the file. */
+export async function readNoteContent(app: App, file: TFile): Promise<string> {
   const view = app.workspace.getActiveViewOfType(MarkdownView)
-  const content =
-    view?.file?.path === file.path && view.getMode() === 'source'
-      ? view.editor.getValue()
-      : await app.vault.cachedRead(file)
-  return countNoteTasks(content)
+  return view?.file?.path === file.path && view.getMode() === 'source'
+    ? view.editor.getValue()
+    : app.vault.cachedRead(file)
+}
+
+export async function readNoteCompletion(app: App, file: TFile): Promise<NoteCompletion> {
+  return countNoteTasks(await readNoteContent(app, file))
 }

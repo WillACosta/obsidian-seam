@@ -443,6 +443,14 @@ export class SeamSettingsTab extends PluginSettingTab {
         items: (
           [
             ['previews', strings.settingsMediaPreviews, strings.settingsMediaPreviewsDesc],
+            ['previewPaste', strings.settingsPreviewPaste, strings.settingsPreviewPasteDesc],
+            ['previewMenu', strings.settingsPreviewMenu, strings.settingsPreviewMenuDesc],
+            ['previewSuggest', strings.settingsPreviewSuggest, strings.settingsPreviewSuggestDesc],
+            [
+              'previewSelection',
+              strings.settingsPreviewSelection,
+              strings.settingsPreviewSelectionDesc,
+            ],
             ['layouts', strings.settingsMediaLayouts, strings.settingsMediaLayoutsDesc],
             ['captions', strings.settingsMediaCaptions, strings.settingsMediaCaptionsDesc],
             ['folding', strings.settingsMediaFolding, strings.settingsMediaFoldingDesc],

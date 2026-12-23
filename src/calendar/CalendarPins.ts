@@ -1,6 +1,5 @@
 import { App, Component, normalizePath, Notice, TAbstractFile, TFile } from 'obsidian'
-import { moment } from '../utils/moment'
-import type { Moment } from 'moment'
+import { moment, type Moment } from '../utils/moment'
 import { CalendarPin, SeamSettings } from '../types'
 import { detectLocale, t } from '../i18n'
 import { readWeeklyNoteSettings, weekKey, weeklyNotePath, WeeklyNoteSettings } from './WeeklyNotes'

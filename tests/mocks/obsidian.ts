@@ -1,5 +1,5 @@
 import Module from 'node:module'
-import moment from 'moment'
+import moment from './moment'
 
 // When running tests in Node.js, mock 'obsidian' runtime exports
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

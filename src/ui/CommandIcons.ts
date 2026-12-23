@@ -12,6 +12,7 @@ const COMMAND_ICONS: Record<string, string> = {
   'unpin-current-note-from-calendar': 'pin-off',
   'delete-current-note': 'trash-2',
   'show-note-outline': 'list-tree',
+  'show-note-tasks': 'list-todo',
   'pin-note': 'pin',
   'unpin-note': 'pin-off',
   'show-note-statistics': 'chart-no-axes-column',

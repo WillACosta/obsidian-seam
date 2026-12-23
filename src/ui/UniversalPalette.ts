@@ -5,10 +5,12 @@ import {
   App,
   Component,
   Instruction,
+  MarkdownView,
   MarkdownRenderer,
   Scope,
   SuggestModal,
   setIcon,
+  getIcon,
   normalizePath,
   Notice,
   Platform,
@@ -32,7 +34,7 @@ import { NoteTitleModal } from './NoteTitleModal'
 import { NoteConflictModal } from './NoteConflictModal'
 import { getTagInputContext, getTagSuggestions } from './TagFilterSuggest'
 import { openSearchResult } from '../search/OpenSearchResult'
-import { hasDirectoryFilter, parseQuery } from '../search/QueryParser'
+import { hasDirectoryFilter, parseQuery, unquotedQuery } from '../search/QueryParser'
 import { createDailyNote, getMissingDailyNote } from '../daily/DailyNotes'
 import { BaseResultNavigation } from './BaseResultNavigation'
 import { BaseNavigationMode } from './BaseNavigationMode'
@@ -43,7 +45,15 @@ import { groupPaletteItems } from './PaletteGroups'
 import { orderPaletteCommands } from './PaletteCommandOrder'
 import { paletteResultMetadata } from './ResultMetadata'
 import { confirmPeriodicNote } from './PeriodicNoteConfirmation'
-import { readNoteCompletion, summarizeTasks } from '../statistics/NoteCompletion'
+import { NoteTask, parseNoteTasks, summarizeTasks } from '../statistics/NoteCompletion'
+import { renderNoteCompletion } from './NoteCompletionView'
+import {
+  nextTaskStatus,
+  openNoteTask,
+  readNoteTasks,
+  setTaskStatus,
+  TASK_STATUS_SHORTCUTS,
+} from '../tasks/NoteTasks'
 import { renderNoteStatistics } from './NoteStatisticsView'
 import { CALENDAR_EVENT_STATUS } from '../calendar/CalendarEvents'
 import { currentPeriodTarget, CurrentPeriod, isCurrentPeriod } from '../calendar/CurrentPeriodNotes'
@@ -55,6 +65,7 @@ import { readDailyNoteSettings } from '../daily/DailyNotes'
 import { orderSpecialSearches } from '../calendar/SpecialSearchOrder'
 import { getNoteOutline, outlineParentIds, visibleOutlineItems } from '../outline/NoteOutline'
 import { getCommandHotkeyDisplay, showShortcutHints } from '../utils/hotkey'
+import { selectedPreviewUrl } from '../editor-media/core'
 
 /**
  * Internal interface for the SuggestModal's chooser.
@@ -106,6 +117,30 @@ function renderHighlightedText(parent: HTMLElement, text: string, query: string)
   if (lastIndex < text.length) {
     parent.appendText(text.slice(lastIndex))
   }
+}
+
+/** Completion stays shown or hidden across task views for the rest of the session. */
+let noteCompletionVisible = false
+
+const TASK_STATUS_ICONS: Record<string, string> = {
+  ' ': 'square',
+  x: 'square-check',
+  '-': 'square-minus',
+  '>': 'square-arrow-right',
+  '<': 'square-arrow-left',
+  '/': 'square-slash',
+}
+
+function taskStatusName(status: string): string {
+  const names: Record<string, string> = {
+    ' ': t().tasksStatusOpen,
+    x: t().tasksStatusDone,
+    '-': t().tasksStatusCanceled,
+    '>': t().tasksStatusMoved,
+    '<': t().tasksStatusScheduled,
+    '/': t().tasksStatusPartial,
+  }
+  return names[status.toLowerCase()] ?? status
 }
 
 /**
@@ -203,10 +238,17 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
   private composedQueryPrefix = ''
   private composedQueryPrefixEl: HTMLElement | null = null
   private queryInputMirrorEl: HTMLElement | null = null
-  private mode: 'search' | 'quick-add' | 'statistics' | 'outline' = 'search'
+  private mode: 'search' | 'quick-add' | 'statistics' | 'outline' | 'tasks' = 'search'
   private commandReturnQuery: string | null = null
-  private toggleNoteCompletion: (() => void) | null = null
   private outlineFile: TFile | null = null
+  private tasksFile: TFile | null = null
+  private noteTasks: NoteTask[] = []
+  private taskItems: PaletteItem[] = []
+  private taskEditMode = false
+  private taskCompletionHost: HTMLElement | null = null
+  private tasksPreviousLimit: number | null = null
+  private tasksGeneration = 0
+  private taskWrite: Promise<void> = Promise.resolve()
   private rememberCommandOrigin(): void {
     if (this.mode === 'search')
       this.commandReturnQuery = this.inputEl.value.trimStart().startsWith('>')
@@ -240,23 +282,14 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
       event.stopImmediatePropagation()
       return
     }
-    if (this.mode === 'statistics') {
-      const completion = this.statisticsHost?.querySelector<HTMLElement>(
-        '.seam-note-completion-toggle',
-      )
-      if (
-        completion &&
-        event.target === completion &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        (event.key === 'Enter' || event.key === ' ')
-      ) {
+    if (this.mode === 'tasks') {
+      if (this.handleTaskKey(event)) {
         event.preventDefault()
         event.stopImmediatePropagation()
-        completion.click()
-        return
       }
+      return
+    }
+    if (this.mode === 'statistics') {
       const dismiss = this.modalEl.querySelector<HTMLButtonElement>('.seam-note-statistics-dismiss')
       if (dismiss && event.target === dismiss && (event.key === 'Enter' || event.key === ' ')) {
         event.preventDefault()
@@ -326,13 +359,13 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
         if (heading) this.toggleOutlineHeading(heading)
         return false
       }
-      if (this.mode === 'statistics') {
-        if (this.toggleNoteCompletion) {
-          evt.preventDefault()
-          this.toggleNoteCompletion()
-        }
+      if (this.mode === 'tasks') {
+        if (evt.isComposing) return true
+        evt.preventDefault()
+        this.toggleTaskCompletion()
         return false
       }
+      if (this.mode === 'statistics') return false
       if (this.calendarHost || this.closeButtonScope) return false
       evt.preventDefault()
       const item = this.getSelectedItem()
@@ -351,6 +384,7 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
       if (
         this.mode === 'statistics' ||
         this.mode === 'outline' ||
+        this.mode === 'tasks' ||
         this.calendarHost ||
         this.closeButtonScope
       )
@@ -371,7 +405,7 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
     this.scope.register(['Mod', 'Shift'], 'Enter', openInSplit)
     this.scope.register(['Shift'], 'Enter', openInSplit)
     this.scope.register([], 'Escape', (evt: KeyboardEvent) => {
-      if (this.mode === 'statistics' || this.mode === 'outline') {
+      if (this.mode === 'statistics' || this.mode === 'outline' || this.mode === 'tasks') {
         this.close()
         return false
       }
@@ -405,8 +439,8 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
 
   onClose(): void {
     this.leaveEditorMediaPanel()
-    this.toggleNoteCompletion = null
     this.outlineFile = null
+    this.disposeTasks()
     window.removeEventListener('keydown', this.baseNavigationKeyListener, true)
     this.removeMobileKeyboardDismiss()
     this.releaseCloseButtonScope()
@@ -578,18 +612,180 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
         this.collapsedOutline.has(item.id),
       )
     this.refreshSuggestions()
+    this.selectSuggestionById(item.id)
+  }
+
+  /** List the note's checkboxes in document order with native suggestion navigation. */
+  async showNoteTasks(file: TFile): Promise<void> {
+    this.rememberCommandOrigin()
+    this.disposeTasks()
+    this.tasksFile = file
+    this.mode = 'tasks'
+    this.lastQuery = ''
+    this.baseNavigationEnabled = false
+    this.disposeBaseRender()
+    this.selectedTags = []
+    this.excludedTags = []
+    this.composedTagKeys = []
+    this.composedQueryPrefix = ''
+    this.renderChips()
+    this.modalEl.removeClass(
+      'seam-palette-custom-search-expanded',
+      'seam-palette-special-search-active',
+      'seam-palette-directory-search-active',
+    )
+    this.modalEl.addClass('seam-palette-tasks')
+    this.taskCompletionHost = createDiv({
+      cls: 'seam-note-completion',
+      attr: { role: 'region', 'aria-label': t().completionTitle },
+    })
+    this.taskCompletionHost.hidden = true
+    this.resultContainerEl.before(this.taskCompletionHost)
+    this.tasksPreviousLimit = this.limit
+    this.emptyStateText = t().tasksEmpty
+    this.inputEl.value = ''
+    this.updateTasksPlaceholder()
+    const generation = ++this.tasksGeneration
+    try {
+      this.setNoteTasks(await readNoteTasks(this.app, file))
+    } catch {
+      if (generation !== this.tasksGeneration) return
+      new Notice(t().tasksReadFailed)
+      this.setNoteTasks([])
+    }
+    if (generation !== this.tasksGeneration) return
+    this.updateInstructions('')
+    this.refreshSuggestions()
+    this.inputEl.focus()
+  }
+
+  private setNoteTasks(tasks: NoteTask[]): void {
+    const file = this.tasksFile
+    this.noteTasks = tasks
+    this.taskItems = tasks.map((task) => ({
+      id: `task-${task.line}`,
+      title: task.text,
+      description: '',
+      type: 'task',
+      taskStatus: task.status,
+      taskLine: task.line,
+      file: file ?? undefined,
+    }))
+    this.limit = Math.max(1, this.taskItems.length)
+    const host = this.taskCompletionHost
+    if (!host) return
+    const report = summarizeTasks(tasks.map((task) => task.status))
+    renderNoteCompletion(host, report)
+    host.hidden = !noteCompletionVisible || !report.total
+  }
+
+  private toggleTaskCompletion(): void {
+    const host = this.taskCompletionHost
+    if (!host?.hasChildNodes()) return
+    noteCompletionVisible = host.hidden !== false
+    host.hidden = !noteCompletionVisible
+  }
+
+  private updateTasksPlaceholder(): void {
+    const title = this.tasksFile?.basename ?? ''
+    const label = this.taskEditMode ? t().tasksEditPlaceholder(title) : t().tasksPlaceholder(title)
+    this.setPlaceholder(label)
+    this.inputEl.setAttribute('aria-label', label)
+  }
+
+  private setTaskEditMode(enabled: boolean): void {
+    if (this.taskEditMode === enabled) return
+    this.taskEditMode = enabled
+    this.inputEl.readOnly = enabled
+    this.modalEl.toggleClass('seam-palette-tasks-editing', enabled)
+    this.updateTasksPlaceholder()
+    this.updateInstructions(this.inputEl.value)
+  }
+
+  /** Edit-mode shortcuts run before the input so status characters never reach the filter. */
+  private handleTaskKey(event: KeyboardEvent): boolean {
+    if (event.isComposing || event.altKey) return false
+    const mod = Platform.isMacOS ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+    if (mod && !event.shiftKey && event.key.toLowerCase() === 'e') {
+      this.setTaskEditMode(!this.taskEditMode)
+      return true
+    }
+    if (!this.taskEditMode || event.metaKey || event.ctrlKey) return false
+    const status = TASK_STATUS_SHORTCUTS[event.key]
+    if (!status) return false
+    const item = this.getSelectedItem()
+    if (item?.type === 'task') this.queueTaskStatus(item.id, status)
+    return true
+  }
+
+  /** Serialize writes so quick key presses apply in order against fresh note content. */
+  private queueTaskStatus(id: string, requested: string): void {
+    const file = this.tasksFile
+    if (!file) return
+    const generation = this.tasksGeneration
+    this.taskWrite = this.taskWrite.then(async () => {
+      if (generation !== this.tasksGeneration) return
+      const task = this.noteTasks.find((entry) => `task-${entry.line}` === id)
+      if (!task) return
+      try {
+        const content = await setTaskStatus(
+          this.app,
+          file,
+          task,
+          nextTaskStatus(task.status, requested),
+        )
+        if (generation !== this.tasksGeneration) return
+        if (content === null) new Notice(t().tasksUpdateStale)
+        this.setNoteTasks(
+          content === null ? await readNoteTasks(this.app, file) : parseNoteTasks(content),
+        )
+      } catch {
+        if (generation === this.tasksGeneration) new Notice(t().tasksUpdateFailed)
+        return
+      }
+      if (generation !== this.tasksGeneration) return
+      this.refreshSuggestions()
+      this.selectSuggestionById(id)
+    })
+  }
+
+  private selectSuggestionById(id: string): void {
+    const mode = this.mode
     window.setTimeout(() => {
-      if (this.mode !== 'outline') return
+      if (this.mode !== mode) return
       const chooser = (this as unknown as { chooser?: SuggestChooser<PaletteItem> }).chooser
-      const index = chooser?.values?.findIndex((value) => value.id === item.id) ?? -1
+      const index = chooser?.values?.findIndex((value) => value.id === id) ?? -1
       if (index >= 0) chooser?.setSelectedItem?.(index)
     }, 0)
+  }
+
+  private disposeTasks(): void {
+    this.tasksGeneration++
+    this.tasksFile = null
+    this.noteTasks = []
+    this.taskItems = []
+    if (this.taskEditMode) {
+      this.taskEditMode = false
+      this.inputEl.readOnly = false
+    }
+    this.taskCompletionHost?.remove()
+    this.taskCompletionHost = null
+    if (this.tasksPreviousLimit !== null) this.limit = this.tasksPreviousLimit
+    this.tasksPreviousLimit = null
+    this.modalEl.removeClass('seam-palette-tasks', 'seam-palette-tasks-editing')
+  }
+
+  private jumpToTask(item: PaletteItem): void {
+    const file = this.tasksFile
+    const task = this.noteTasks.find((entry) => `task-${entry.line}` === item.id)
+    if (!file || !task) return
+    this.close()
+    void openNoteTask(this.app, file, task).catch(() => new Notice(t().tasksJumpFailed))
   }
 
   /** Replace search with a read-only report in the same Palette. */
   private createReportHost(title: string): HTMLElement {
     this.rememberCommandOrigin()
-    this.toggleNoteCompletion = null
     this.mode = 'statistics'
     this.lastQuery = ''
     this.baseNavigationEnabled = false
@@ -664,18 +860,13 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
   async showNoteStatistics(file: TFile): Promise<void> {
     const host = this.createReportHost(t().statisticsTitle)
     try {
-      const [report, completion] = await Promise.all([
+      const [report] = await Promise.all([
         readNoteStatistics(this.app, file),
-        readNoteCompletion(this.app, file),
         this.searchService.refreshDailyNoteSettings(),
       ])
       if (this.statisticsHost !== host) return
       report.title = this.searchService.getDailyNoteDisplayTitle(file) ?? file.basename
-      this.toggleNoteCompletion = renderNoteStatistics(host, report, this.settings.showIcons, {
-        file,
-        report: completion,
-      })
-      this.updateInstructions('')
+      renderNoteStatistics(host, report, this.settings.showIcons)
     } catch {
       if (this.statisticsHost !== host) return
       host.empty()
@@ -1015,6 +1206,10 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
       this.onChooseSuggestion(value, evt)
       return
     }
+    if (this.mode === 'tasks') {
+      if (value.type === 'task') this.jumpToTask(value)
+      return
+    }
     if (value.editorMediaView) {
       void this.showEditorMediaPanel(value.editorMediaView)
       return
@@ -1029,6 +1224,10 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
     }
     if (value.id === 'cmd-note-statistics' && value.file) {
       void this.showNoteStatistics(value.file)
+      return
+    }
+    if (value.id === 'cmd-note-tasks' && value.file) {
+      void this.showNoteTasks(value.file)
       return
     }
     const fullInput = this.composedQueryPrefix + this.inputEl.value
@@ -1208,6 +1407,14 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
       this.updateInstructions(query)
       return visibleOutlineItems(this.outlineItems, this.collapsedOutline, query)
     }
+    if (this.mode === 'tasks') {
+      this.lastQuery = query.trim()
+      this.updateInstructions(query)
+      const term = normalizeTextQuery(query).toLowerCase()
+      return term
+        ? this.taskItems.filter((item) => item.title.toLowerCase().includes(term))
+        : this.taskItems
+    }
     query = this.composedQueryPrefix + query
     if (
       this.mode === 'search' &&
@@ -1345,8 +1552,21 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
               combined.some((entry) => entry.special?.search === 'todo'),
             )
             if (!items.length && textQuery.trim()) {
-              const custom = combined.find((entry) => entry.custom?.mode === 'tags')?.custom
-              if (custom) items.push(this.customSearchCreateSuggestion(custom, textQuery))
+              const filters = [
+                ...combined.flatMap((entry) =>
+                  entry.custom?.mode === 'tags' ? [entry.custom.filterQuery] : [],
+                ),
+                chipQuery,
+                inlineTagQuery,
+              ].filter(Boolean)
+              const permanent = combined.some((entry) => entry.special?.search === 'permanent')
+              items.push(
+                this.filteredCreateSuggestion(
+                  textQuery,
+                  filters.join(' '),
+                  permanent ? this.settings.permanentFolder : undefined,
+                ),
+              )
             }
             const dailySearch = combined.length === 1 ? combined[0].special?.search : null
             if (
@@ -1401,15 +1621,23 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
     // Command mode: > prefix
     if (trimmed.startsWith('>')) {
       const cmdQuery = trimmed.substring(1).trim().toLowerCase()
-      return groupPaletteItems(
-        orderPaletteCommands(
-          this.commands,
-          this.pinnedCommandItems,
-          this.settings.palettePinnedCommands,
-          cmdQuery,
-        ),
-        this.settings.showPaletteGroups,
+      const commands = orderPaletteCommands(
+        this.commands,
+        this.pinnedCommandItems,
+        this.settings.palettePinnedCommands,
+        cmdQuery,
       )
+      if (
+        !cmdQuery &&
+        this.settings.editorMedia.previewSuggest &&
+        selectedPreviewUrl(
+          this.app.workspace.getActiveViewOfType(MarkdownView)?.editor.getSelection() ?? '',
+        )
+      ) {
+        const index = commands.findIndex((item) => item.id === 'cmd-embed-url')
+        if (index > 0) commands.unshift(...commands.splice(index, 1))
+      }
+      return groupPaletteItems(commands, this.settings.showPaletteGroups)
     }
 
     // Tag search mode: user has typed '#' in the current input
@@ -1424,11 +1652,10 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
         this.selectedTags.map((tag) => '#' + tag).join(' ') +
         ' ' +
         this.excludedTags.map((tag) => '!#' + tag).join(' ')
-      return this.searchService
-        .searchWithContent(fullQuery)
-        .then((results) =>
-          this.lastQuery === trimmed ? this.mapSearchResults(results, trimmed) : [],
-        )
+      return this.searchService.searchWithContent(fullQuery).then((results) => {
+        if (this.lastQuery !== trimmed) return []
+        return this.withFilteredCreateSuggestion(this.mapSearchResults(results, trimmed), fullQuery)
+      })
     }
 
     // Notes search mode when tags are selected
@@ -1532,7 +1759,13 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
       return []
     }
 
-    return this.withCommandSuggestions(this.mapSearchResults(results, textQuery), textQuery)
+    const items = this.mapSearchResults(results, textQuery)
+    if (!items.length && normalizeTextQuery(textQuery))
+      return this.withFilteredCreateSuggestion(
+        items,
+        [...tags.map((tag) => `#${tag}`), textQuery].join(' '),
+      )
+    return this.withCommandSuggestions(items, textQuery)
   }
 
   /**
@@ -1548,16 +1781,18 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
     }
 
     const items = this.mapSearchResults(results, query)
-    if (query.startsWith('@') || query.includes('#')) return items
+    if (query.startsWith('@')) return items
+    if (unquotedQuery(query).includes('#')) return this.withFilteredCreateSuggestion(items, query)
 
-    if (items.length === 0 && query.trim()) {
+    const title = normalizeTextQuery(query)
+    if (items.length === 0 && title) {
       items.push({
         id: `create-note-${query}`,
-        title: t().paletteCreateNoteTitle(query),
+        title: t().paletteCreateNoteTitle(title),
         description: '',
         type: 'create',
         icon: 'file-plus',
-        action: (openBehavior) => this.createNote(query, openBehavior),
+        action: (openBehavior) => this.createNote(title, openBehavior),
       })
     }
 
@@ -1663,31 +1898,87 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
     search: CustomSpecialSearch,
     textQuery: string,
   ): PaletteItem {
-    const title = textQuery.trim()
     return {
-      id: `create-custom-note-${search.id}-${title}`,
-      title: t().paletteCreateNoteTitle(title || search.identifier),
-      description: search.filterQuery,
+      ...this.filteredCreateSuggestion(textQuery, search.filterQuery),
+      id: `create-custom-note-${search.id}-${normalizeTextQuery(textQuery)}`,
+      customSearchId: search.id,
+    }
+  }
+
+  /**
+   * With no results for a filtered query, offer the typed text as a new note. Text in the query
+   * becomes the title; any tags and folder from the filters are applied so the note matches.
+   */
+  private withFilteredCreateSuggestion(items: PaletteItem[], query: string): PaletteItem[] {
+    if (items.length) return items
+    const text = parseQuery(query)
+      .tokens.filter((token) => token.type === 'text')
+      .map((token) => token.value)
+      .join(' ')
+    if (!text.trim()) return items
+    // Text tokens become the title; parsing the same query again yields only its filters.
+    const create = this.filteredCreateSuggestion(text, query)
+    this.createSuggestionActive = true
+    this.updateInstructions(this.lastQuery)
+    return [create]
+  }
+
+  private filteredCreateSuggestion(
+    textQuery: string,
+    filterQuery: string,
+    fallbackFolder?: string,
+  ): PaletteItem {
+    const title = normalizeTextQuery(textQuery)
+    const { tags, folder } = this.filtersForNewNote(filterQuery, fallbackFolder)
+    return {
+      id: `create-filtered-note-${filterQuery}-${title}`,
+      title: t().paletteCreateNoteTitle(title),
+      description: [folder, ...tags.map((tag) => `#${tag}`)].filter(Boolean).join(' '),
       type: 'create',
       icon: 'file-plus',
-      customSearchId: search.id,
       action: async (openBehavior) => {
-        await this.createCustomSearchNote(search, title, openBehavior)
+        await this.createFilteredNote(title, filterQuery, openBehavior, fallbackFolder)
       },
     }
   }
 
-  private async createCustomSearchNote(
-    search: CustomSpecialSearch,
-    title: string,
-    openBehavior: false | 'tab' | 'split' = false,
-  ): Promise<boolean> {
-    const parsed = parseQuery(search.filterQuery)
-    const directory = parsed.tokens.find((token) => token.type === 'directory')?.value ?? ''
+  /** Tags and folder from the first OR branch, so the new note matches that branch. */
+  private filtersForNewNote(
+    filterQuery: string,
+    fallbackFolder?: string,
+  ): { tags: string[]; folder: string } {
+    const tokens = parseQuery(filterQuery).tokens
+    const end = tokens.findIndex((token) => token.type === 'or')
+    const branch = end < 0 ? tokens : tokens.slice(0, end)
+    const excluded = new Set(
+      tokens
+        .filter((token) => token.type === 'negativeTag')
+        .map((token) => token.value.toLowerCase()),
+    )
+    const directory = branch.find((token) => token.type === 'directory')?.value ?? ''
     const tags = [
-      ...new Set(parsed.tokens.filter((token) => token.type === 'tag').map((token) => token.value)),
+      ...new Set(
+        branch
+          .filter((token) => token.type === 'tag' && !excluded.has(token.value.toLowerCase()))
+          .map((token) => token.value.replace(/^#/, ''))
+          .filter(Boolean),
+      ),
     ]
-    const folderPath = normalizePath(directory.replace(/^\/+/, '').replace(/\/$/, ''))
+    const folder = normalizePath(
+      (directory || fallbackFolder || this.settings.fleetingFolder)
+        .replace(/^\/+/, '')
+        .replace(/\/$/, ''),
+    )
+    return { tags, folder: folder === '/' ? '' : folder }
+  }
+
+  private async createFilteredNote(
+    title: string,
+    filterQuery: string,
+    openBehavior: false | 'tab' | 'split' = false,
+    fallbackFolder?: string,
+  ): Promise<boolean> {
+    const { tags, folder: folderPath } = this.filtersForNewNote(filterQuery, fallbackFolder)
     try {
       const segments = folderPath.split('/').filter(Boolean)
       let current = ''
@@ -1880,8 +2171,12 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
   private returnToSearch(): void {
     const query = this.commandReturnQuery ?? ''
     this.commandReturnQuery = null
-    this.toggleNoteCompletion = null
     this.outlineFile = null
+    if (this.mode === 'tasks') {
+      this.disposeTasks()
+      this.inputEl.removeAttribute('aria-label')
+      this.emptyStateText = 'No results found.'
+    }
     if (this.mode === 'statistics') {
       this.globalStatisticsView?.destroy()
       this.globalStatisticsView = null
@@ -2003,16 +2298,33 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
       this.setKeyboardInstructions(instructions)
       return
     }
+    if (this.mode === 'tasks') {
+      const mod = (key: string): string => (Platform.isMacOS ? `⌘${key}` : `Ctrl+${key}`)
+      const instructions: Instruction[] = [
+        { command: '↑↓', purpose: t().paletteHelpNavigate },
+        { command: '↵', purpose: t().paletteHelpSelect },
+      ]
+      if (this.taskEditMode)
+        instructions.push(
+          { command: 'x', purpose: t().tasksHelpComplete },
+          { command: '-', purpose: t().tasksHelpCancel },
+          { command: '>', purpose: t().tasksHelpMove },
+          { command: '<', purpose: t().tasksHelpSchedule },
+          { command: mod('E'), purpose: t().tasksHelpExitEdit },
+        )
+      else if (this.taskItems.length)
+        instructions.push({ command: mod('E'), purpose: t().tasksHelpEdit })
+      if (this.taskCompletionHost?.hasChildNodes())
+        instructions.push({ command: mod('↵'), purpose: t().paletteHelpToggleCompletion })
+      instructions.push(
+        { command: mod('['), purpose: t().paletteHelpBack },
+        { command: 'esc', purpose: t().paletteHelpDismiss },
+      )
+      this.setKeyboardInstructions(instructions)
+      return
+    }
     if (this.mode === 'statistics') {
       this.setKeyboardInstructions([
-        ...(this.toggleNoteCompletion
-          ? [
-              {
-                command: Platform.isMacOS ? '⌘↵' : 'Ctrl+↵',
-                purpose: t().paletteHelpToggleCompletion,
-              },
-            ]
-          : []),
         { command: Platform.isMacOS ? '⌘[' : 'Ctrl+[', purpose: t().paletteHelpBack },
         { command: 'esc', purpose: t().paletteHelpDismiss },
       ])
@@ -2383,6 +2695,22 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
       queueMicrotask(() => {
         if (el.parentElement) el.before(label)
       })
+    }
+    if (item.type === 'task') {
+      const status = item.taskStatus ?? ' '
+      el.addClass('seam-palette-task')
+      el.setAttribute('data-task-status', status.toLowerCase())
+      const glyph = el.createSpan({
+        cls: 'seam-palette-task-status',
+        attr: { role: 'img', 'aria-label': t().tasksStatusLabel(taskStatusName(status)) },
+      })
+      const icon = TASK_STATUS_ICONS[status.toLowerCase()]
+      if (icon && getIcon(icon)) setIcon(glyph, icon)
+      else glyph.setText(`[${status}]`)
+      const title = el.createSpan({ cls: 'seam-palette-title' })
+      if (item.title) renderHighlightedText(title, item.title, normalizeTextQuery(this.lastQuery))
+      else title.setText(t().tasksUntitled)
+      return
     }
     if (item.type === 'heading') {
       el.addClass('seam-palette-heading')
@@ -2804,6 +3132,10 @@ export class UniversalPalette extends SuggestModal<PaletteItem> {
           .then(() => item.action?.())
           .catch(() => new Notice(t().outlineJumpFailed))
       }
+      return
+    }
+    if (this.mode === 'tasks') {
+      if (item.type === 'task') this.jumpToTask(item)
       return
     }
     if (item.type === 'note' && item.file) {

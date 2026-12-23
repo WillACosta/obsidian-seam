@@ -1,5 +1,8 @@
 import { moment as obsidianMoment } from 'obsidian'
-import type momentFactory from 'moment'
 
-// Obsidian exposes the callable Moment singleton, but its declaration is a namespace import.
-export const moment = obsidianMoment as unknown as typeof momentFactory
+// Obsidian ships moment and declares it as a namespace import. Derive the callable factory and the
+// Moment type from that declaration instead of depending on the moment package directly.
+export type Moment = ReturnType<typeof obsidianMoment.unix>
+type MomentFactory = typeof obsidianMoment.utc & typeof obsidianMoment
+
+export const moment = obsidianMoment as unknown as MomentFactory

@@ -1,6 +1,5 @@
 import { App, normalizePath, TFile } from 'obsidian'
-import { moment } from '../utils/moment'
-import type { Moment } from 'moment'
+import { moment, type Moment } from '../utils/moment'
 
 export interface DailyNoteSettings {
   folder: string

@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { MockTFile } from './mocks/obsidian'
 import type { App, TFile } from 'obsidian'
-import moment from 'moment'
+import moment from './mocks/moment'
 import { extractPendingTasks, hasPendingTasksInCache } from '../src/daily/PendingTasks'
 import { DailyTaskTransfer } from '../src/daily/DailyTaskTransfer'
 import {

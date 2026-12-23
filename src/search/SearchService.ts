@@ -1,7 +1,7 @@
 import { App, normalizePath, TFile } from 'obsidian'
 import { moment } from '../utils/moment'
 import { SeamSettings, SearchResult, QueryToken, MatchSnippet, SpecialSearch } from '../types'
-import { hasDirectoryFilter, parseQuery } from './QueryParser'
+import { hasDirectoryFilter, parseQuery, tokenizeQuery, unquotedQuery } from './QueryParser'
 import { isFileInFolder } from '../utils/isFileInFolder'
 import {
   dailyNoteDate,
@@ -74,13 +74,18 @@ export function noteHasTag(fileTag: string, targetTag: string): boolean {
   return f === t || f.startsWith(t + '/')
 }
 
-/** Removes the optional surrounding quotes used for exact phrase searches. */
+/**
+ * Removes the quotes around exact phrases ("..." or '...') so their contents, including
+ * operator characters such as `-`, `#`, or `OR`, are matched literally as one term.
+ */
 export function normalizeTextQuery(query: string): string {
   const trimmed = query.trim()
-  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return trimmed.slice(1, -1)
-  }
-  return trimmed
+  const segments = tokenizeQuery(trimmed)
+  if (!segments.some((segment) => segment.quoted)) return trimmed
+  return segments
+    .map((segment) => segment.value)
+    .join(' ')
+    .trim()
 }
 
 /** Extracts a supported @ filter and the remaining text query. */
@@ -460,8 +465,8 @@ export class SearchService {
       )
     }
 
-    // If query contains no # characters, treat as text search
-    if (!trimmed.includes('#') && !hasDirectoryFilter(trimmed)) {
+    // If query contains no # outside quoted phrases, treat as text search
+    if (!unquotedQuery(trimmed).includes('#') && !hasDirectoryFilter(trimmed)) {
       return this.textSearch(specialQuery.textQuery, files)
     }
 
@@ -680,28 +685,24 @@ export class SearchService {
       )
     }
 
-    // If query contains no # characters, treat as text search with content
-    if (!trimmed.includes('#') && !hasDirectoryFilter(trimmed)) {
+    // If query contains no # outside quoted phrases, treat as text search with content
+    if (!unquotedQuery(trimmed).includes('#') && !hasDirectoryFilter(trimmed)) {
       return this.textSearchWithContent(specialQuery.textQuery, files, currentVersion)
     }
 
-    if (hasDirectoryFilter(trimmed)) {
-      const candidates = this.tagSearch(trimmed, files)
-      const text = parseQuery(trimmed)
-        .tokens.filter((token) => token.type === 'text')
-        .map((token) => token.value)
-        .join(' ')
-      return text
-        ? this.textSearchWithContent(
-            text,
-            candidates.map((result) => result.file),
-            currentVersion,
-          )
-        : candidates
-    }
-
-    // Otherwise, parse as tag query (synchronous, no content search needed)
-    return this.tagSearch(trimmed, files)
+    // Tag and folder filters narrow the notes; any remaining text must also match.
+    const candidates = this.tagSearch(trimmed, files)
+    const text = parseQuery(trimmed)
+      .tokens.filter((token) => token.type === 'text')
+      .map((token) => token.value)
+      .join(' ')
+    return text
+      ? this.textSearchWithContent(
+          text,
+          candidates.map((result) => result.file),
+          currentVersion,
+        )
+      : candidates
   }
 
   private async textSearchWithContent(

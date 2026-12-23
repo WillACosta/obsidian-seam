@@ -1,7 +1,12 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import './mocks/obsidian'
-import { parseQuery } from '../src/search/QueryParser'
+import {
+  hasDirectoryFilter,
+  parseQuery,
+  tokenizeQuery,
+  unquotedQuery,
+} from '../src/search/QueryParser'
 import { normalizeTextQuery, parseSpecialSearch } from '../src/search/SearchService'
 
 describe('QueryParser', () => {
@@ -151,5 +156,50 @@ describe('QueryParser', () => {
     assert.deepEqual(parseSpecialSearch('@last0Days'), { search: null, textQuery: '@last0Days' })
     assert.deepEqual(parseSpecialSearch('@ocr'), { search: null, textQuery: '@ocr' })
     assert.deepEqual(parseSpecialSearch('@unknown'), { search: null, textQuery: '@unknown' })
+  })
+})
+
+// TagFilterSuggest extends an Obsidian class that the shared mock leaves out.
+Object.assign(require.cache['obsidian']!.exports, { AbstractInputSuggest: class {} })
+const { getTagInputContext } = require('../src/ui/TagFilterSuggest')
+
+describe('Exact phrase search', () => {
+  it('keeps double- and single-quoted phrases as one literal text token', () => {
+    for (const query of ['"spec driven - sdd"', "'spec driven - sdd'"]) {
+      assert.deepEqual(parseQuery(query).tokens, [
+        { type: 'text', value: 'spec driven - sdd', exact: true },
+      ])
+      assert.equal(normalizeTextQuery(query), 'spec driven - sdd')
+    }
+  })
+
+  it('treats operators inside quotes as text and combines phrases with filters', () => {
+    const result = parseQuery('#work "C# or -#notes" || /"My Folder" \'a|b\'')
+    assert.equal(result.isValid, true)
+    assert.deepEqual(result.tokens, [
+      { type: 'tag', value: 'work' },
+      { type: 'text', value: 'C# or -#notes', exact: true },
+      { type: 'or', value: 'or' },
+      { type: 'directory', value: 'My Folder' },
+      { type: 'text', value: 'a|b', exact: true },
+    ])
+  })
+
+  it('keeps apostrophes inside words and unclosed phrases while typing', () => {
+    assert.deepEqual(
+      tokenizeQuery("don't stop").map((segment) => segment.value),
+      ["don't", 'stop'],
+    )
+    assert.equal(normalizeTextQuery("don't stop"), "don't stop")
+    assert.equal(normalizeTextQuery('"spec driven - s'), 'spec driven - s')
+    assert.equal(normalizeTextQuery('notes "spec driven"'), 'notes spec driven')
+  })
+
+  it('ignores # and folder syntax inside quotes when routing searches', () => {
+    assert.equal(unquotedQuery('"C# basics" #dev'), '#dev')
+    assert.equal(hasDirectoryFilter('"a /b"'), false)
+    assert.equal(hasDirectoryFilter('/"My Folder" "x"'), true)
+    assert.equal(getTagInputContext('"spec #dr'), null)
+    assert.deepEqual(getTagInputContext('"spec" #dr'), { prefix: 'dr', excluded: false })
   })
 })

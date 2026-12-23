@@ -1,33 +1,17 @@
-import { TFile } from 'obsidian'
 import { detectLocale, t } from '../i18n'
 import { NoteCompletion } from '../statistics/NoteCompletion'
 
-export function renderNoteCompletion(
-  host: HTMLElement,
-  file: TFile,
-  report: NoteCompletion,
-  title = file.basename,
-  showHeader = true,
-): void {
+/** One compact line above the task list: percentage, progress, and the remaining work. */
+export function renderNoteCompletion(host: HTMLElement, report: NoteCompletion): void {
   host.empty()
-  host.addClass('seam-note-completion')
-  if (showHeader) {
-    const header = host.createEl('header', { cls: 'seam-note-statistics-header' })
-    header.createEl('h2', { text: t().completionTitle })
-    header.createEl('h3', { cls: 'seam-note-statistics-title', text: title })
-    header.createEl('p', { cls: 'seam-note-statistics-path', text: file.path })
-  }
-  if (!report.total) {
-    host.createEl('p', { text: t().completionEmpty })
-    return
-  }
+  if (!report.total) return
   const percent = new Intl.NumberFormat(detectLocale(), { style: 'percent' }).format(
     report.percent / 100,
   )
-  const summary = host.createDiv({ cls: 'seam-note-completion-summary' })
-  summary.createEl('strong', { text: percent, cls: 'seam-note-completion-percent' })
-  summary.createSpan({ text: t().completionCompleted, cls: 'seam-note-statistics-label' })
-  host.createEl('progress', {
+  const number = new Intl.NumberFormat(detectLocale())
+  const row = host.createDiv({ cls: 'seam-note-completion-row' })
+  row.createSpan({ cls: 'seam-note-completion-percent', text: percent })
+  row.createEl('progress', {
     cls: 'seam-note-completion-bar',
     attr: {
       max: '100',
@@ -36,16 +20,10 @@ export function renderNoteCompletion(
       'aria-valuetext': percent,
     },
   })
-  const counts = host.createEl('dl', { cls: 'seam-note-completion-counts' })
-  const number = new Intl.NumberFormat(detectLocale())
-  for (const [label, value] of [
-    [t().completionUnfinished, report.unfinished],
-    [t().completionPartial, report.partial],
-    [t().completionCompleted, report.completed],
-    [t().completionTotal, report.total],
-  ] as const) {
-    const block = counts.createDiv({ cls: 'seam-note-completion-count' })
-    block.createEl('dt', { text: label })
-    block.createEl('dd', { text: number.format(value) })
-  }
+  const details = [
+    t().completionDoneOf(number.format(report.completed), number.format(report.total)),
+    ...(report.unfinished ? [t().completionOpenCount(number.format(report.unfinished))] : []),
+    ...(report.partial ? [t().completionPartialCount(number.format(report.partial))] : []),
+  ]
+  row.createSpan({ cls: 'seam-note-completion-details', text: details.join(' · ') })
 }
